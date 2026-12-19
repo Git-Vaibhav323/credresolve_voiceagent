@@ -8,7 +8,7 @@ import { api }            from './api/client'
 import { Header }             from './components/Header'
 import { ConfigPanel }        from './components/ConfigPanel'
 import { AgentCard }          from './components/AgentCard'
-import { ConversationMonitor }from './components/ConversationMonitor'
+import { ConversationMonitor, AudioQueueProvider, useSharedAudioQueue } from './components/ConversationMonitor'
 import { ActivityMonitor }    from './components/ActivityMonitor'
 import { KYCPanel }           from './components/KYCPanel'
 import { AnalyticsPanel }     from './components/AnalyticsPanel'
@@ -16,6 +16,14 @@ import { SimulationControls } from './components/SimulationControls'
 import { ReportModal }        from './components/ReportModal'
 
 export default function App() {
+  return (
+    <AudioQueueProvider>
+      <AppInner />
+    </AudioQueueProvider>
+  )
+}
+
+function AppInner() {
   const { state, dispatch } = useSimulation()
   const [reportOpen, setReportOpen] = useState(false)
 

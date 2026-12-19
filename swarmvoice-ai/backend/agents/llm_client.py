@@ -39,6 +39,10 @@ def get_llm(temperature: float = 0.7) -> BaseChatModel:
     if provider == "gemini":
         return _gemini_llm(temperature)
     if provider == "openai":
+        # If the OpenAI key starts with sk-or- it is an OpenRouter key —
+        # route through OpenRouter's OpenAI-compatible endpoint
+        if settings.openai_api_key.startswith("sk-or-"):
+            return _openrouter_llm(temperature)
         return _openai_llm(temperature)
 
     logger.warning(
@@ -102,6 +106,26 @@ def _openai_llm(temperature: float) -> BaseChatModel:
         api_key=settings.openai_api_key,
         temperature=temperature,
         max_tokens=512,
+    )
+
+
+def _openrouter_llm(temperature: float) -> BaseChatModel:
+    """
+    OpenRouter – OpenAI-compatible endpoint for 100+ models.
+    Free models include qwen/qwen3.8-27b, google/gemma-3-27b-it etc.
+    Key starts with sk-or-  (get at https://openrouter.ai/keys)
+    """
+    from langchain_openai import ChatOpenAI  # type: ignore
+    return ChatOpenAI(
+        model=settings.openai_model,          # e.g. "qwen/qwen3.8-27b"
+        api_key=settings.openai_api_key,      # the sk-or- key
+        base_url="https://openrouter.ai/api/v1",
+        temperature=temperature,
+        max_tokens=512,
+        default_headers={
+            "HTTP-Referer": "http://localhost:5173",
+            "X-Title": "SwarmVoice AI",
+        },
     )
 
 
