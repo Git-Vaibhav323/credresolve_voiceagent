@@ -1,7 +1,7 @@
 # SwarmVoice AI
 
 > **Autonomous Multi-Agent Voice Sales & KYC Demonstration System**  
-> Built for CredResolve Hackathon · December 2024
+> Built for CredResolve Hackathon · December 2026
 
 Two fully independent LLM-powered AI agents hold a real spoken conversation with each other. One acts as a professional sales representative, the other as a realistic customer. A third Supervisor Agent coordinates them, tracks KYC collection in real time, and produces a structured sales report at the end. The entire interaction is visible and audible on a live dashboard — no scripted dialogue, no pre-recorded audio, no hardcoded responses.
 
