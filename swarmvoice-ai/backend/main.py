@@ -68,7 +68,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Serve generated audio files
+# Serve generated audio files (wav + mp3) with correct MIME types
 audio_cache = settings.audio_cache_path
 app.mount("/audio", StaticFiles(directory=str(audio_cache)), name="audio")
 
@@ -81,14 +81,39 @@ app.include_router(speech_router)
 
 @app.get("/health")
 async def health():
+    from services.tts_service import _gtts_available
     return {
         "status": "ok",
         "timestamp": datetime.utcnow().isoformat(),
         "llm_provider": settings.llm_provider,
+        "llm_resolved": settings.resolved_llm_provider,
         "tts_provider": settings.tts_provider,
         "asr_provider": settings.asr_provider,
         "llm_available": settings.llm_available,
         "sarvam_configured": bool(settings.sarvam_api_key),
+        "elevenlabs_configured": bool(settings.elevenlabs_api_key),
+        "gtts_available": _gtts_available(),
+    }
+
+
+@app.get("/audio-test")
+async def audio_test(text: str = "Namaste! Main Arjun hoon, SwarmBank ka sales representative."):
+    """
+    Quick smoke-test: synthesise a short phrase and return the audio URL.
+    Open this in a browser or hit it from Swagger to verify TTS is working.
+    """
+    from services.tts_service import TTSService
+    tts = TTSService()
+    filename = await tts.synthesise(
+        text=text,
+        voice=settings.sarvam_sales_voice,
+        output_filename="test_tts.mp3",
+        language_code=settings.sarvam_language_code,
+    )
+    return {
+        "audio_url": f"/audio/{filename}",
+        "provider": settings.tts_provider,
+        "text": text,
     }
 
 
@@ -113,8 +138,8 @@ async def config_defaults():
         ],
         "languages": ["english", "hindi", "hinglish"],
         "voices": {
-            "sales": ["arjun", "amol", "mithun"],
-            "customer": ["anushka", "diya", "meera"],
+            "sales":    ["aditya", "rahul", "rohan", "amit"],
+            "customer": ["priya", "neha", "pooja", "simran", "ritu"],
         },
     }
 

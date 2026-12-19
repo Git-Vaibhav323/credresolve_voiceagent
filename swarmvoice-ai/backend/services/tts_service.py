@@ -106,14 +106,28 @@ class TTSService:
     @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=1, max=6))
     async def _sarvam_tts(self, text: str, voice: str, out: Path, lang: str) -> None:
         """POST to https://api.sarvam.ai/text-to-speech"""
+        # Valid speakers for bulbul:v3 (verified Dec 2024)
+        # Male:   aditya, rahul, rohan, amit, dev, varun, sumit, kabir
+        # Female: ritu, priya, neha, pooja, simran, kavya, ishita, manisha
         speaker_map = {
-            "arjun": "arjun", "amol": "amol", "mithun": "mithun",
-            "anushka": "anushka", "diya": "diya", "meera": "meera",
+            "arjun":   "aditya",   # legacy → valid
+            "amol":    "rahul",
+            "mithun":  "rohan",
+            "karun":   "aditya",   # bulbul:v1 name → v3 equivalent
+            "aditya":  "aditya",  "rahul":   "rahul",   "rohan":  "rohan",
+            "amit":    "amit",    "dev":     "dev",      "varun":  "varun",
+            "anushka": "priya",    # bulbul:v1 name → v3 equivalent
+            "diya":    "neha",
+            "meera":   "simran",
+            "priya":   "priya",   "neha":    "neha",    "pooja":  "pooja",
+            "ritu":    "ritu",    "simran":  "simran",  "kavya":  "kavya",
+            "manisha": "manisha", "ishita":  "ishita",
         }
+        speaker = speaker_map.get(voice.lower(), "aditya")  # safe male default
         payload = {
             "inputs": [text],
             "target_language_code": lang,
-            "speaker": speaker_map.get(voice.lower(), voice),
+            "speaker": speaker,
             "pitch": 0,
             "pace": 1.0,
             "loudness": 1.5,
