@@ -1,0 +1,97 @@
+{
+  "personal_loan": {
+    "name": "QuickCash Personal Loan",
+    "tagline": "Instant funds for every need",
+    "features": [
+      "Loan amount: ₹50,000 to ₹25,00,000",
+      "Tenure: 12 to 60 months",
+      "Interest rate: 10.5% to 18% per annum (depends on credit profile)",
+      "Processing fee: 1% to 2% of loan amount",
+      "Approval in 24–48 hours",
+      "No collateral required",
+      "Flexible EMI options",
+      "Prepayment allowed after 6 months (2% fee)"
+    ],
+    "eligibility": [
+      "Age: 21 to 58 years",
+      "Minimum monthly income: ₹20,000 (salaried) or ₹25,000 (self-employed)",
+      "Credit score: 700+ preferred",
+      "Employment: minimum 6 months at current job",
+      "Indian resident"
+    ],
+    "documents_required": [
+      "PAN card (for verification – simulated only in demo)",
+      "Aadhaar card (for verification – simulated only in demo)",
+      "Last 3 months salary slips",
+      "6 months bank statement",
+      "Employment letter"
+    ],
+    "usp": "One of the fastest personal loan approvals with minimal documentation.",
+    "objection_responses": {
+      "high_interest": "Our rates start at 10.5% p.a. and are customised based on your credit profile. Customers with a good credit score often get the best rates.",
+      "long_process": "Our digital process takes under 10 minutes to apply and approvals happen within 24–48 hours.",
+      "collateral": "No collateral at all. This is a 100% unsecured loan.",
+      "emi_concern": "We offer flexible tenures from 12 to 60 months so you can choose an EMI that fits your budget."
+    }
+  },
+  "credit_card": {
+    "name": "SwarmEdge Platinum Credit Card",
+    "tagline": "Rewards on every swipe",
+    "features": [
+      "Credit limit: ₹50,000 to ₹10,00,000",
+      "5X reward points on online shopping",
+      "2X reward points on fuel and dining",
+      "Zero forex markup on international transactions",
+      "Complimentary airport lounge access (4 times/year)",
+      "Annual fee waiver on ₹1.5 lakh spend",
+      "Interest-free period up to 50 days",
+      "EMI conversion available on purchases above ₹5,000"
+    ],
+    "eligibility": [
+      "Age: 21 to 65 years",
+      "Minimum annual income: ₹3,00,000",
+      "Credit score: 720+ preferred",
+      "Indian resident"
+    ],
+    "documents_required": [
+      "PAN card (simulated only in demo)",
+      "Aadhaar card (simulated only in demo)",
+      "Income proof",
+      "Address proof"
+    ],
+    "usp": "Best-in-class rewards with a low annual fee and international benefits.",
+    "objection_responses": {
+      "annual_fee": "The annual fee is waived if you spend ₹1.5 lakh in a year, which is about ₹12,500 a month.",
+      "security": "Every transaction requires OTP verification and you can lock the card instantly from the app.",
+      "overspending": "You can set custom spending limits and get real-time alerts for every transaction."
+    }
+  },
+  "savings_account": {
+    "name": "SwarmSaver Premium Account",
+    "tagline": "Save smarter, earn more",
+    "features": [
+      "Interest rate: 4% to 7% p.a. (balance-based tiered rate)",
+      "Zero minimum balance for digital account",
+      "Free unlimited ATM withdrawals at partner ATMs",
+      "Instant account opening in 5 minutes",
+      "Virtual debit card issued immediately",
+      "Automatic sweep FD for balances above ₹1 lakh",
+      "Free NEFT / RTGS / IMPS transfers",
+      "Dedicated relationship manager for balances above ₹5 lakh"
+    ],
+    "eligibility": [
+      "Indian resident aged 18+",
+      "Valid KYC documents"
+    ],
+    "documents_required": [
+      "PAN card (simulated only in demo)",
+      "Aadhaar card (simulated only in demo)"
+    ],
+    "usp": "Earn up to 7% interest with zero minimum balance requirement.",
+    "objection_responses": {
+      "low_interest": "Our tiered interest goes up to 7% p.a. for balances above ₹1 lakh, which is significantly higher than most banks.",
+      "hidden_charges": "No hidden charges. All fees are clearly listed and most standard services are free.",
+      "convenience": "Full-featured mobile app with 24/7 support and instant notifications."
+    }
+  }
+}
