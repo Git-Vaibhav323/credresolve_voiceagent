@@ -1,11 +1,11 @@
-export function ThinkingDots({ color = '#8b5cf6' }) {
+export function ThinkingDots({ color = '#8b5cf6', size = 5 }) {
   return (
-    <span className="inline-flex gap-1 items-center ml-1">
-      {[0, 1, 2].map((i) => (
+    <span className="inline-flex items-center gap-[3px] ml-1">
+      {[0, 1, 2].map(i => (
         <span
           key={i}
-          className="thinking-dot inline-block w-1.5 h-1.5 rounded-full"
-          style={{ backgroundColor: color }}
+          className="thinking-dot rounded-full inline-block"
+          style={{ width: size, height: size, backgroundColor: color }}
         />
       ))}
     </span>

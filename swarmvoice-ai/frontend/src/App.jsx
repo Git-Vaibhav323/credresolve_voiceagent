@@ -1,47 +1,34 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { FileText } from 'lucide-react'
 
-import { useWebSocket } from './hooks/useWebSocket'
-import { useSimulation } from './store/simulationStore'
-import { api } from './api/client'
+import { useWebSocket }   from './hooks/useWebSocket'
+import { useSimulation }  from './store/simulationStore'
+import { api }            from './api/client'
 
-import { Header } from './components/Header'
-import { ConfigPanel } from './components/ConfigPanel'
-import { AgentCard } from './components/AgentCard'
-import { ConversationMonitor } from './components/ConversationMonitor'
-import { ActivityMonitor } from './components/ActivityMonitor'
-import { KYCPanel } from './components/KYCPanel'
-import { AnalyticsPanel } from './components/AnalyticsPanel'
+import { Header }             from './components/Header'
+import { ConfigPanel }        from './components/ConfigPanel'
+import { AgentCard }          from './components/AgentCard'
+import { ConversationMonitor }from './components/ConversationMonitor'
+import { ActivityMonitor }    from './components/ActivityMonitor'
+import { KYCPanel }           from './components/KYCPanel'
+import { AnalyticsPanel }     from './components/AnalyticsPanel'
 import { SimulationControls } from './components/SimulationControls'
-import { ReportModal } from './components/ReportModal'
+import { ReportModal }        from './components/ReportModal'
 
 export default function App() {
   const { state, dispatch } = useSimulation()
   const [reportOpen, setReportOpen] = useState(false)
 
-  // ── WebSocket message handler ───────────────────────────────────────────────
+  /* ── WebSocket handler ── */
   const handleWSMessage = useCallback((event) => {
     const { type, payload } = event
-
     switch (type) {
-      case 'session_started':
-        dispatch({ type: 'SESSION_STARTED', payload })
-        break
-      case 'agent_activity':
-        dispatch({ type: 'AGENT_ACTIVITY', payload })
-        break
-      case 'new_message':
-        dispatch({ type: 'NEW_MESSAGE', payload })
-        break
-      case 'supervisor_update':
-        dispatch({ type: 'SUPERVISOR_UPDATE', payload })
-        break
-      case 'kyc_update':
-        dispatch({ type: 'KYC_UPDATE', payload })
-        break
-      case 'analytics_update':
-        dispatch({ type: 'ANALYTICS_UPDATE', payload })
-        break
+      case 'session_started':    dispatch({ type: 'SESSION_STARTED',    payload }); break
+      case 'agent_activity':     dispatch({ type: 'AGENT_ACTIVITY',     payload }); break
+      case 'new_message':        dispatch({ type: 'NEW_MESSAGE',        payload }); break
+      case 'supervisor_update':  dispatch({ type: 'SUPERVISOR_UPDATE',  payload }); break
+      case 'kyc_update':         dispatch({ type: 'KYC_UPDATE',         payload }); break
+      case 'analytics_update':   dispatch({ type: 'ANALYTICS_UPDATE',   payload }); break
       case 'conversation_ended':
         dispatch({ type: 'CONVERSATION_ENDED', payload })
         setReportOpen(true)
@@ -54,65 +41,53 @@ export default function App() {
 
   const { connected, send } = useWebSocket(state.sessionId, handleWSMessage)
 
-  // Keep connected state in store
-  const prevConnected = state.wsConnected
-  if (connected !== prevConnected) {
+  /* Sync WS connected state — use effect to avoid render-during-render */
+  useEffect(() => {
     dispatch({ type: 'SET_WS_CONNECTED', payload: connected })
-  }
+  }, [connected, dispatch])
 
-  // ── Simulation control handlers ─────────────────────────────────────────────
+  /* ── Simulation controls ── */
   async function handleStart(config) {
     const res = await api.startSimulation(config)
-    // SESSION_STARTED event arrives via WS; session_id used to subscribe
     dispatch({ type: 'SESSION_STARTED', payload: { session_id: res.session_id, config } })
   }
-
-  async function handlePause() {
+  async function handlePause()  {
     if (!state.sessionId) return
     await api.pauseSimulation(state.sessionId)
     dispatch({ type: 'SET_STATUS', payload: 'paused' })
   }
-
   async function handleResume() {
     if (!state.sessionId) return
     await api.resumeSimulation(state.sessionId)
     dispatch({ type: 'SET_STATUS', payload: 'running' })
   }
-
-  async function handleStop() {
+  async function handleStop()   {
     if (!state.sessionId) return
     await api.stopSimulation(state.sessionId)
     dispatch({ type: 'SET_STATUS', payload: 'completed' })
   }
+  function handleRestart()          { dispatch({ type: 'RESET' }) }
+  function handleInjectObjection(o) { send('inject_objection', { objection: o }) }
+  function handleChangePersona(id)  { send('change_persona', { persona_id: id }) }
 
-  function handleRestart() {
-    dispatch({ type: 'RESET' })
-  }
-
-  function handleInjectObjection(objection) {
-    send('inject_objection', { objection })
-  }
-
-  function handleChangePersona(personaId) {
-    send('change_persona', { persona_id: personaId })
-  }
-
-  // ── Derived display values ──────────────────────────────────────────────────
-  const salesVoice = state.config?.sales_voice || 'arjun'
+  const salesVoice    = state.config?.sales_voice    || 'arjun'
   const customerVoice = state.config?.customer_voice || 'anushka'
-  const personaLabel = state.config?.persona_id?.replace(/_/g, ' ') || ''
+  const personaLabel  = state.config?.persona_id?.replace(/_/g, ' ') || ''
+  const isActive      = state.status === 'running' || state.status === 'paused'
+  const ss            = state.supervisorState
 
   return (
-    <div className="min-h-screen bg-[var(--bg-primary)] text-[var(--text-primary)]">
-      <Header onSettingsClick={() => setReportOpen(state.status === 'completed')} />
+    <div className="min-h-screen flex flex-col bg-[var(--bg-primary)] text-[var(--text-1)] overflow-x-hidden">
+      <Header />
 
-      <main className="max-w-[1600px] mx-auto px-4 py-5 grid grid-cols-12 gap-4">
+      {/* ── Main 3-column layout ── */}
+      <main className="flex-1 w-full max-w-[1700px] mx-auto px-3 py-4 grid grid-cols-1 lg:grid-cols-[300px_1fr_280px] xl:grid-cols-[320px_1fr_300px] gap-4 items-start">
 
-        {/* ── Left column: Config + Controls ─────────────────────────────── */}
-        <aside className="col-span-12 lg:col-span-3 space-y-4">
+        {/* ━━━━━━━━━ LEFT ━━━━━━━━━ */}
+        <aside className="flex flex-col gap-4 min-w-0">
           <ConfigPanel onStart={handleStart} />
 
-          {(state.status !== 'idle') && (
+          {state.status !== 'idle' && (
             <SimulationControls
               onPause={handlePause}
               onResume={handleResume}
@@ -126,8 +101,8 @@ export default function App() {
           {state.status === 'completed' && state.report && (
             <button
               onClick={() => setReportOpen(true)}
-              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-medium
-                bg-blue-600/20 border border-blue-600/40 text-blue-300 hover:bg-blue-600/30 transition-all"
+              className="flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-medium
+                bg-blue-900/20 border border-blue-700/40 text-blue-300 hover:bg-blue-900/35 transition-all"
             >
               <FileText className="w-4 h-4" />
               View Full Report
@@ -135,20 +110,21 @@ export default function App() {
           )}
         </aside>
 
-        {/* ── Centre column: Agents + Conversation ──────────────────────── */}
-        <section className="col-span-12 lg:col-span-6 space-y-4">
+        {/* ━━━━━━━━━ CENTRE ━━━━━━━━━ */}
+        <section className="flex flex-col gap-4 min-w-0">
+
           {/* Agent cards */}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <AgentCard
               role="sales_agent"
-              name="Arjun (Sales)"
+              name="Arjun — Sales Agent"
               voice={salesVoice}
               activity={state.salesActivity}
               currentText={state.salesText}
             />
             <AgentCard
               role="customer_agent"
-              name="Anushka (Customer)"
+              name="Anushka — Customer"
               voice={customerVoice}
               persona={personaLabel}
               activity={state.customerActivity}
@@ -156,20 +132,18 @@ export default function App() {
             />
           </div>
 
-          {/* Supervisor state strip */}
-          {state.supervisorState && (
-            <SupervisorStrip state={state.supervisorState} />
-          )}
+          {/* Supervisor strip */}
+          {isActive && ss && <SupervisorStrip ss={ss} />}
 
           {/* Conversation feed */}
-          <div className="h-[420px]">
+          <div className="h-[440px] min-h-0">
             <ConversationMonitor />
           </div>
         </section>
 
-        {/* ── Right column: Activity + KYC + Analytics ──────────────────── */}
-        <aside className="col-span-12 lg:col-span-3 space-y-4">
-          <div className="h-48">
+        {/* ━━━━━━━━━ RIGHT ━━━━━━━━━ */}
+        <aside className="flex flex-col gap-4 min-w-0">
+          <div className="h-52">
             <ActivityMonitor />
           </div>
           <KYCPanel />
@@ -182,37 +156,35 @@ export default function App() {
   )
 }
 
-function SupervisorStrip({ state: ss }) {
+/* ── Supervisor strip ── */
+function SupervisorStrip({ ss }) {
   const stageColor = {
-    greeting: 'text-cyan-400',
-    discovery: 'text-blue-400',
-    pitch: 'text-purple-400',
-    objection_handling: 'text-yellow-400',
-    kyc_consent: 'text-orange-400',
-    kyc_collection: 'text-emerald-400',
-    summary: 'text-pink-400',
-    closing: 'text-slate-400',
+    greeting:'text-cyan-400', discovery:'text-blue-400', pitch:'text-purple-400',
+    objection_handling:'text-yellow-400', kyc_consent:'text-orange-400',
+    kyc_collection:'text-emerald-400', summary:'text-pink-400', closing:'text-slate-400',
   }
 
   return (
-    <div className="glass-card rounded-xl px-4 py-2.5 flex items-center gap-6 text-xs overflow-x-auto">
-      <span className="text-slate-600 shrink-0">🧠 Supervisor</span>
-      <Pill label="Stage" value={ss.sales_stage?.replace(/_/g, ' ')} color={stageColor[ss.sales_stage]} />
-      <Pill label="Interest" value={ss.customer_interest?.replace(/_/g, ' ')} color="text-slate-300" />
-      <Pill label="KYC" value={ss.kyc_status?.replace(/_/g, ' ')} color="text-slate-300" />
-      <Pill label="Objections" value={ss.objections_raised ?? 0} color="text-yellow-400" />
-      <span className="ml-auto text-slate-600 shrink-0 max-w-[200px] truncate italic">
-        {ss.next_action?.replace(/_/g, ' ')}
-      </span>
+    <div className="card px-4 py-2.5 flex items-center gap-4 overflow-x-auto text-xs shrink-0">
+      <span className="text-slate-600 shrink-0 font-medium">🧠 Supervisor</span>
+      <Pill label="Stage"      val={(ss.sales_stage         || '—').replace(/_/g,' ')} color={stageColor[ss.sales_stage] || 'text-slate-400'} />
+      <Pill label="Interest"   val={(ss.customer_interest   || '—').replace(/_/g,' ')} color="text-slate-300" />
+      <Pill label="KYC"        val={(ss.kyc_status          || '—').replace(/_/g,' ')} color="text-slate-300" />
+      <Pill label="Objections" val={ss.objections_raised ?? 0}                          color="text-yellow-400" />
+      {ss.next_action && (
+        <span className="ml-auto text-slate-600 italic truncate max-w-[180px] shrink-0">
+          {ss.next_action.replace(/_/g,' ')}
+        </span>
+      )}
     </div>
   )
 }
 
-function Pill({ label, value, color }) {
+function Pill({ label, val, color }) {
   return (
-    <div className="shrink-0">
-      <span className="text-slate-600">{label}: </span>
-      <span className={`font-medium capitalize ${color}`}>{value ?? '—'}</span>
+    <div className="shrink-0 flex items-center gap-1.5">
+      <span className="text-slate-600">{label}:</span>
+      <span className={`font-semibold capitalize ${color}`}>{val}</span>
     </div>
   )
 }

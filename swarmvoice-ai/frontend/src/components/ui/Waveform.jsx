@@ -1,29 +1,19 @@
-/** Animated audio waveform bars shown when an agent is speaking. */
-export function Waveform({ active = false, color = '#3b82f6', bars = 8 }) {
-  if (!active) {
-    return (
-      <div className="flex items-center gap-0.5 h-6">
-        {Array.from({ length: bars }).map((_, i) => (
-          <div
-            key={i}
-            className="w-1 rounded-full opacity-30"
-            style={{ height: '4px', backgroundColor: color }}
-          />
-        ))}
-      </div>
-    )
-  }
-
+export function Waveform({ active = false, color = '#3b82f6', bars = 9 }) {
   return (
-    <div className="flex items-center gap-0.5 h-6">
+    <div className="flex items-center justify-center gap-[3px]" style={{ height: 28 }}>
       {Array.from({ length: bars }).map((_, i) => (
         <div
           key={i}
-          className="waveform-bar w-1 rounded-full"
+          className={active ? 'waveform-bar' : ''}
           style={{
-            height: `${Math.random() * 16 + 8}px`,
+            width: 3,
+            height: active ? undefined : 4,
+            minHeight: active ? 4 : undefined,
+            maxHeight: active ? 24 : undefined,
+            borderRadius: 99,
             backgroundColor: color,
-            animationDelay: `${i * 0.1}s`,
+            opacity: active ? 0.9 : 0.2,
+            transformOrigin: 'center',
           }}
         />
       ))}

@@ -33,6 +33,11 @@ langchain-openai==0.1.8
 # ── Retry / resilience ────────────────────────────────────────────────────────
 tenacity==8.3.0
 
+# ── Zero-key TTS fallback (Google Translate TTS, no API key needed) ───────────
+# Used when SARVAM_API_KEY and ELEVENLABS_API_KEY are both blank.
+# Produces real audible speech immediately out of the box.
+gtts==2.5.1
+
 # ── Database (optional – in-memory fallback used if MONGODB_URI is blank) ─────
 motor==3.4.0
 pymongo==4.7.1

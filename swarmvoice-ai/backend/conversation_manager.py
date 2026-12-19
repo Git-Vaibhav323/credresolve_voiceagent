@@ -254,13 +254,27 @@ class ConversationManager:
                 self.config.sales_voice if role == AgentRole.SALES
                 else self.config.customer_voice
             )
-            filename = f"{session_id}_{role.value}_{self.session.total_turns}.wav"
+            # Use .wav as the base name hint; TTSService may change extension to .mp3
+            base_filename = f"{session_id}_{role.value}_{self.session.total_turns}.wav"
             await self.ws.send_agent_activity(
                 session_id, role.value, AgentActivity.GENERATING_TTS.value, text
             )
+            lang_code = getattr(self.config, "language", None)
+            # Map language enum to BCP-47 code
+            lang_map = {"english": "en-IN", "hindi": "hi-IN", "hinglish": "hi-IN"}
+            lang_code_str = lang_map.get(
+                lang_code.value if hasattr(lang_code, "value") else str(lang_code),
+                "hi-IN",
+            )
             tts = TTSService()
-            await tts.synthesise(text=text, voice=voice, output_filename=filename)
-            return filename
+            # synthesise() returns the ACTUAL filename written (may differ in extension)
+            actual_filename = await tts.synthesise(
+                text=text,
+                voice=voice,
+                output_filename=base_filename,
+                language_code=lang_code_str,
+            )
+            return actual_filename
         except Exception as exc:
             logger.warning("TTS failed for turn %d: %s", self.session.total_turns, exc)
             return None

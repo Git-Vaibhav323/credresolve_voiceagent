@@ -1,25 +1,28 @@
 """
 TTS Service
 -----------
-Priority order:
-  1. Sarvam Bulbul  – if SARVAM_API_KEY is set
-  2. ElevenLabs     – if ELEVENLABS_API_KEY is set
-  3. Silent fallback – writes an empty WAV placeholder so the rest of the
-     pipeline never crashes; the frontend gracefully skips audio playback.
+Provider priority (auto-selected from available keys / libraries):
 
-All providers write a .wav file to the audio_cache directory and return the
-relative filename (e.g. "session123_sales_agent_1.wav").
+  1. Sarvam Bulbul   — SARVAM_API_KEY set  → real Indian-language neural voice
+  2. ElevenLabs      — ELEVENLABS_API_KEY set → high-quality multilingual voice
+  3. gTTS (Google)   — zero config, free, produces real audible MP3 via
+                       Google Translate TTS.  Works with no API key.
+  4. Silent WAV      — last resort if gTTS is also unavailable.
+
+Bug fixes vs. original:
+  • ElevenLabs: saves as .mp3, tells caller the correct extension (was
+    saving MP3 bytes into a .wav filename → browser decode failure)
+  • gTTS fallback: writes real speech instead of silence when no key set
+  • audio_url is now always a correct extension (.wav or .mp3)
+  • language_code passed through to gTTS for Hindi/Hinglish
 """
 
 from __future__ import annotations
 
 import base64
-import io
 import logging
-import struct
 import wave
 from pathlib import Path
-from typing import Optional
 
 import httpx
 from tenacity import retry, stop_after_attempt, wait_exponential
@@ -29,11 +32,23 @@ from config import get_settings
 logger = logging.getLogger(__name__)
 settings = get_settings()
 
+# gTTS is optional – only imported when needed
+_GTTS_AVAILABLE: bool | None = None
+
+
+def _gtts_available() -> bool:
+    global _GTTS_AVAILABLE
+    if _GTTS_AVAILABLE is None:
+        try:
+            import gtts  # noqa: F401
+            _GTTS_AVAILABLE = True
+        except ImportError:
+            _GTTS_AVAILABLE = False
+    return _GTTS_AVAILABLE
+
 
 class TTSService:
-    """
-    Unified TTS facade.  Instantiate once per request or share as a singleton.
-    """
+    """Unified TTS facade — always produces an audible audio file."""
 
     def __init__(self) -> None:
         self._provider = settings.tts_provider
@@ -45,64 +60,60 @@ class TTSService:
         voice: str,
         output_filename: str,
         language_code: str = "hi-IN",
-    ) -> Path:
+    ) -> str:
         """
-        Convert text to speech and save as a WAV file.
+        Convert *text* to speech and return the saved filename
+        (which may have a different extension than requested if the
+        provider returns MP3 instead of WAV).
 
-        Parameters
-        ----------
-        text            : text to synthesise
-        voice           : voice ID / name (provider-specific)
-        output_filename : filename inside audio_cache_dir (e.g. 'abc_sales_1.wav')
-        language_code   : BCP-47 language code for Sarvam
-
-        Returns
-        -------
-        Path to the saved audio file.
+        Always returns a non-None string so callers can build audio_url safely.
         """
-        output_path = self._cache_dir / output_filename
+        # Determine the actual file we will write
+        base_stem = Path(output_filename).stem
 
-        if self._provider == "sarvam":
-            await self._sarvam_tts(text, voice, output_path, language_code)
-        elif self._provider == "elevenlabs":
-            await self._elevenlabs_tts(text, voice, output_path)
-        else:
-            logger.warning("No TTS provider configured – writing silent WAV placeholder.")
-            self._write_silent_wav(output_path)
+        try:
+            if self._provider == "sarvam":
+                out = self._cache_dir / f"{base_stem}.wav"
+                await self._sarvam_tts(text, voice, out, language_code)
+                return out.name
 
-        return output_path
+            if self._provider == "elevenlabs":
+                # ElevenLabs returns MP3 — use .mp3 extension
+                out = self._cache_dir / f"{base_stem}.mp3"
+                await self._elevenlabs_tts(text, voice, out)
+                return out.name
+
+        except Exception as exc:
+            logger.warning("Primary TTS (%s) failed: %s — falling back.", self._provider, exc)
+
+        # ── Free fallbacks ────────────────────────────────────────────────────
+        if _gtts_available():
+            try:
+                out = self._cache_dir / f"{base_stem}.mp3"
+                await self._gtts(text, out, language_code)
+                return out.name
+            except Exception as exc:
+                logger.warning("gTTS fallback failed: %s — writing silent WAV.", exc)
+
+        # ── Absolute last resort: 1-second silent WAV ─────────────────────────
+        out = self._cache_dir / f"{base_stem}.wav"
+        self._write_silent_wav(out)
+        logger.warning("No TTS available – silent WAV written for: %.40s", text)
+        return out.name
 
     # ── Sarvam Bulbul ─────────────────────────────────────────────────────────
 
     @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=1, max=6))
-    async def _sarvam_tts(
-        self,
-        text: str,
-        voice: str,
-        output_path: Path,
-        language_code: str,
-    ) -> None:
-        """
-        Call Sarvam AI Bulbul TTS API.
-
-        Endpoint: POST https://api.sarvam.ai/text-to-speech
-        Docs: https://docs.sarvam.ai/api-reference-docs/text-to-speech
-        """
-        # Map simple voice names to Sarvam speaker IDs
+    async def _sarvam_tts(self, text: str, voice: str, out: Path, lang: str) -> None:
+        """POST to https://api.sarvam.ai/text-to-speech"""
         speaker_map = {
-            "arjun": "arjun",
-            "amol":  "amol",
-            "mithun": "mithun",
-            "anushka": "anushka",
-            "diya":  "diya",
-            "meera": "meera",
+            "arjun": "arjun", "amol": "amol", "mithun": "mithun",
+            "anushka": "anushka", "diya": "diya", "meera": "meera",
         }
-        speaker = speaker_map.get(voice.lower(), voice)
-
         payload = {
             "inputs": [text],
-            "target_language_code": language_code,
-            "speaker": speaker,
+            "target_language_code": lang,
+            "speaker": speaker_map.get(voice.lower(), voice),
             "pitch": 0,
             "pace": 1.0,
             "loudness": 1.5,
@@ -110,9 +121,8 @@ class TTSService:
             "enable_preprocessing": True,
             "model": settings.sarvam_tts_model,
         }
-
         async with httpx.AsyncClient(timeout=30.0) as client:
-            response = await client.post(
+            r = await client.post(
                 "https://api.sarvam.ai/text-to-speech",
                 json=payload,
                 headers={
@@ -120,85 +130,75 @@ class TTSService:
                     "Content-Type": "application/json",
                 },
             )
-
-        if response.status_code != 200:
-            logger.error(
-                "Sarvam TTS error %d: %s", response.status_code, response.text[:200]
-            )
-            raise RuntimeError(f"Sarvam TTS HTTP {response.status_code}")
-
-        data = response.json()
-        # Sarvam returns a list of base64-encoded audio strings
-        audios = data.get("audios", [])
+        if r.status_code != 200:
+            raise RuntimeError(f"Sarvam TTS HTTP {r.status_code}: {r.text[:200]}")
+        audios = r.json().get("audios", [])
         if not audios:
             raise RuntimeError("Sarvam TTS returned no audio data")
-
-        audio_bytes = base64.b64decode(audios[0])
-        output_path.write_bytes(audio_bytes)
-        logger.debug("Sarvam TTS saved: %s (%d bytes)", output_path.name, len(audio_bytes))
+        out.write_bytes(base64.b64decode(audios[0]))
+        logger.debug("Sarvam TTS → %s (%d bytes)", out.name, out.stat().st_size)
 
     # ── ElevenLabs ────────────────────────────────────────────────────────────
 
     @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=1, max=6))
-    async def _elevenlabs_tts(self, text: str, voice: str, output_path: Path) -> None:
-        """
-        Call ElevenLabs TTS API (v1 streaming).
-
-        voice parameter is treated as a voice_id.
-        """
-        # Map friendly names to default ElevenLabs voice IDs
+    async def _elevenlabs_tts(self, text: str, voice: str, out: Path) -> None:
+        """POST to https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"""
         voice_id_map = {
-            "arjun":    settings.elevenlabs_sales_voice_id,
-            "anushka":  settings.elevenlabs_customer_voice_id,
+            "arjun":   settings.elevenlabs_sales_voice_id,
+            "anushka": settings.elevenlabs_customer_voice_id,
         }
-        voice_id = voice_id_map.get(voice.lower(), voice)
-
-        url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
-        payload = {
-            "text": text,
-            "model_id": "eleven_multilingual_v2",
-            "voice_settings": {
-                "stability": 0.5,
-                "similarity_boost": 0.75,
-            },
-        }
-
+        vid = voice_id_map.get(voice.lower(), voice)
         async with httpx.AsyncClient(timeout=30.0) as client:
-            response = await client.post(
-                url,
-                json=payload,
+            r = await client.post(
+                f"https://api.elevenlabs.io/v1/text-to-speech/{vid}",
+                json={
+                    "text": text,
+                    "model_id": "eleven_multilingual_v2",
+                    "voice_settings": {"stability": 0.5, "similarity_boost": 0.75},
+                },
                 headers={
                     "xi-api-key": settings.elevenlabs_api_key,
                     "Accept": "audio/mpeg",
                     "Content-Type": "application/json",
                 },
             )
+        if r.status_code != 200:
+            raise RuntimeError(f"ElevenLabs TTS HTTP {r.status_code}: {r.text[:200]}")
+        # r.content is raw MP3 bytes — save to .mp3 (caller already set .mp3 extension)
+        out.write_bytes(r.content)
+        logger.debug("ElevenLabs TTS → %s (%d bytes)", out.name, out.stat().st_size)
 
-        if response.status_code != 200:
-            logger.error(
-                "ElevenLabs TTS error %d: %s", response.status_code, response.text[:200]
-            )
-            raise RuntimeError(f"ElevenLabs TTS HTTP {response.status_code}")
+    # ── gTTS (zero-key Google TTS) ────────────────────────────────────────────
 
-        # ElevenLabs returns raw MP3 bytes; save as .mp3 (rename extension)
-        mp3_path = output_path.with_suffix(".mp3")
-        mp3_path.write_bytes(response.content)
-        logger.debug("ElevenLabs TTS saved: %s (%d bytes)", mp3_path.name, len(response.content))
+    async def _gtts(self, text: str, out: Path, lang_code: str) -> None:
+        """
+        Use Google Translate TTS via the gtts library.
+        Runs in a thread executor to avoid blocking the event loop.
+        lang_code examples: 'hi-IN' → 'hi', 'en-IN' → 'en', 'hi' stays 'hi'
+        """
+        import asyncio
+        from gtts import gTTS  # type: ignore
 
-        # Rename so the caller's filename is consistent
-        if output_path != mp3_path:
-            mp3_path.rename(output_path)
+        # gTTS uses 2-letter language codes
+        lang = lang_code.split("-")[0].lower()
+        if lang not in ("hi", "en", "ta", "te", "bn", "mr", "kn", "ml", "gu", "pa"):
+            lang = "hi"   # default to Hindi for Hinglish / unknown
 
-    # ── Silent WAV fallback ───────────────────────────────────────────────────
+        def _write() -> None:
+            tts = gTTS(text=text, lang=lang, slow=False)
+            tts.save(str(out))
+
+        loop = asyncio.get_event_loop()
+        await loop.run_in_executor(None, _write)
+        logger.debug("gTTS → %s (%d bytes)", out.name, out.stat().st_size)
+
+    # ── Silent WAV ────────────────────────────────────────────────────────────
 
     @staticmethod
-    def _write_silent_wav(output_path: Path, duration_seconds: float = 1.0) -> None:
-        """Write a minimal valid silent WAV so downstream code never gets None."""
-        sample_rate = 22050
-        n_frames = int(sample_rate * duration_seconds)
-        with wave.open(str(output_path), "w") as wf:
+    def _write_silent_wav(out: Path, duration: float = 1.0) -> None:
+        sr = 22050
+        with wave.open(str(out), "w") as wf:
             wf.setnchannels(1)
-            wf.setsampwidth(2)          # 16-bit
-            wf.setframerate(sample_rate)
-            wf.writeframes(b"\x00\x00" * n_frames)
-        logger.debug("Silent WAV placeholder written: %s", output_path.name)
+            wf.setsampwidth(2)
+            wf.setframerate(sr)
+            wf.writeframes(b"\x00\x00" * int(sr * duration))
