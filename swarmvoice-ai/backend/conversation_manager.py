@@ -260,8 +260,13 @@ class ConversationManager:
                 session_id, role.value, AgentActivity.GENERATING_TTS.value, text
             )
             lang_code = getattr(self.config, "language", None)
-            # Map language enum to BCP-47 code
-            lang_map = {"english": "en-IN", "hindi": "hi-IN", "hinglish": "hi-IN"}
+            # Map language enum to BCP-47 code for Sarvam TTS
+            # Sarvam supports: hi-IN (Hindi/Hinglish), en-IN (English)
+            lang_map = {
+                "english":  "en-IN",
+                "hindi":    "hi-IN",
+                "hinglish": "hi-IN",   # Hinglish uses Hindi speech model
+            }
             lang_code_str = lang_map.get(
                 lang_code.value if hasattr(lang_code, "value") else str(lang_code),
                 "hi-IN",

@@ -195,8 +195,10 @@ class TTSService:
 
         # gTTS uses 2-letter language codes
         lang = lang_code.split("-")[0].lower()
-        if lang not in ("hi", "en", "ta", "te", "bn", "mr", "kn", "ml", "gu", "pa"):
-            lang = "hi"   # default to Hindi for Hinglish / unknown
+        # Ensure we use a supported gTTS language
+        supported = {"hi", "en", "ta", "te", "bn", "mr", "kn", "ml", "gu", "pa"}
+        if lang not in supported:
+            lang = "hi"   # default to Hindi
 
         def _write() -> None:
             tts = gTTS(text=text, lang=lang, slow=False)
